@@ -499,6 +499,18 @@ pub struct VlessOutboundDraft {
     pub reality_spider_x: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reality_short_ids: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tls_pinned_peer_cert_sha256: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tls_fingerprint: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub xhttp_path: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub xhttp_host: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub xhttp_mode: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub xhttp_extra: String,
 }
 
 fn default_vless_transmission() -> String {

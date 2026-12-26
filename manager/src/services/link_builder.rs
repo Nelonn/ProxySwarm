@@ -32,7 +32,9 @@ pub fn build_vless_link(input: VlessLinkInput<'_>) -> Result<String, String> {
         ("type".to_string(), transmission.clone()),
     ];
 
-    if !input.inbound.vless.flow.trim().is_empty() {
+    // XTLS Vision works only over RAW (tcp); the node drops it for other
+    // transports, so the link must not ask the client for it either.
+    if transmission == "tcp" && !input.inbound.vless.flow.trim().is_empty() {
         query.push((
             "flow".to_string(),
             input.inbound.vless.flow.trim().to_string(),
@@ -70,18 +72,16 @@ pub fn build_vless_link(input: VlessLinkInput<'_>) -> Result<String, String> {
                     input.inbound.vless.reality_public_key.trim().to_string(),
                 ));
             }
-            if transmission != "xhttp" && !input.inbound.vless.reality_spider_x.trim().is_empty() {
+            if let Some(short_id) =
+                normalize_reality_short_ids(&input.inbound.vless.reality_short_ids).first()
+            {
+                query.push(("sid".to_string(), short_id.clone()));
+            }
+            if !input.inbound.vless.reality_spider_x.trim().is_empty() {
                 query.push((
                     "spx".to_string(),
                     input.inbound.vless.reality_spider_x.trim().to_string(),
                 ));
-            }
-            if transmission == "xhttp" {
-                if let Some(short_id) =
-                    normalize_reality_short_ids(&input.inbound.vless.reality_short_ids).first()
-                {
-                    query.push(("sid".to_string(), short_id.clone()));
-                }
             }
         }
         _ => {
@@ -91,10 +91,12 @@ pub fn build_vless_link(input: VlessLinkInput<'_>) -> Result<String, String> {
 
     match transmission.as_str() {
         "xhttp" => {
+            // Must match the node's xhttpSettings (path "/", mode "auto").
+            query.push(("path".to_string(), "/".to_string()));
             query.push(("mode".to_string(), "auto".to_string()));
             query.push(("extra".to_string(), vless_xhttp_extra().to_string()));
         }
-        "ws" | "httpupgrade" | "splithttp" | "http" => {
+        "ws" | "httpupgrade" | "http" => {
             query.push(("path".to_string(), "/".to_string()));
             query.push(("host".to_string(), default_sni));
         }
@@ -143,11 +145,11 @@ fn normalize_reality_short_ids(value: &str) -> Vec<String> {
 
 fn vless_transmission_from(value: &str) -> String {
     match value.trim().to_uppercase().as_str() {
-        "TCP" | "TCP (RAW)" => "TCP".to_string(),
+        "TCP" | "TCP (RAW)" | "RAW" => "TCP".to_string(),
         "HTTP" => "HTTP".to_string(),
         "GRPC" => "gRPC".to_string(),
-        "WEBSOCKET" => "WebSocket".to_string(),
-        "MKCP" => "mKCP".to_string(),
+        "WEBSOCKET" | "WS" => "WebSocket".to_string(),
+        "MKCP" | "KCP" => "mKCP".to_string(),
         "HTTPUPGRADE" => "HttpUpgrade".to_string(),
         "SPLITHTTP" => "SplitHTTP".to_string(),
         "XHTTP" => "XHTTP".to_string(),
@@ -162,8 +164,8 @@ fn vless_link_type(value: &str) -> &'static str {
         "WebSocket" => "ws",
         "mKCP" => "kcp",
         "HttpUpgrade" => "httpupgrade",
-        "SplitHTTP" => "splithttp",
-        "XHTTP" => "xhttp",
+        // The node runs SplitHTTP as Xray's XHTTP transport.
+        "SplitHTTP" | "XHTTP" => "xhttp",
         _ => "tcp",
     }
 }

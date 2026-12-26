@@ -590,6 +590,25 @@ pub struct VlessOutboundConfig {
     pub tls: ::core::option::Option<TlsConfig>,
     #[prost(message, optional, tag = "8")]
     pub reality: ::core::option::Option<VlessRealityConfig>,
+    /// XHTTP (SplitHTTP) transport settings; empty means Xray defaults
+    /// (path "/", mode "auto").
+    #[prost(string, tag = "9")]
+    pub xhttp_path: ::prost::alloc::string::String,
+    #[prost(string, tag = "10")]
+    pub xhttp_host: ::prost::alloc::string::String,
+    #[prost(string, tag = "11")]
+    pub xhttp_mode: ::prost::alloc::string::String,
+    /// Raw JSON object with advanced XHTTP settings, same as the "extra"
+    /// parameter of vless:// links.
+    #[prost(string, tag = "12")]
+    pub xhttp_extra: ::prost::alloc::string::String,
+    /// Comma-separated SHA-256 hashes (hex) of the server certificate (leaf or
+    /// CA). Replaces Xray's removed "allowInsecure" for self-signed servers.
+    #[prost(string, tag = "13")]
+    pub tls_pinned_peer_cert_sha256: ::prost::alloc::string::String,
+    /// uTLS fingerprint for TLS security ("chrome" when empty).
+    #[prost(string, tag = "14")]
+    pub tls_fingerprint: ::prost::alloc::string::String,
 }
 #[derive(serde::Serialize, serde::Deserialize)]
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

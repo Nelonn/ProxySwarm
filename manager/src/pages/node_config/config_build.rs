@@ -354,6 +354,16 @@ pub(super) fn build_full_config(
                         utls: outbound.vless.reality_utls.clone(),
                         spider_x: outbound.vless.reality_spider_x.clone(),
                     }),
+                    xhttp_path: outbound.vless.xhttp_path.trim().to_string(),
+                    xhttp_host: outbound.vless.xhttp_host.trim().to_string(),
+                    xhttp_mode: outbound.vless.xhttp_mode.trim().to_string(),
+                    xhttp_extra: outbound.vless.xhttp_extra.trim().to_string(),
+                    tls_pinned_peer_cert_sha256: outbound
+                        .vless
+                        .tls_pinned_peer_cert_sha256
+                        .trim()
+                        .to_string(),
+                    tls_fingerprint: outbound.vless.tls_fingerprint.trim().to_string(),
                 })),
             }),
             "TRUSTTUNNEL" if !outbound.name.trim().is_empty() => outbounds.push(OutboundConfig {

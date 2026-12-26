@@ -739,17 +739,30 @@ func (x *CustomOutboundConfig) GetConfigJson() string {
 }
 
 type VlessOutboundConfig struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Server        string                 `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
-	Port          int32                  `protobuf:"varint,2,opt,name=port,proto3" json:"port,omitempty"`
-	Uuid          string                 `protobuf:"bytes,3,opt,name=uuid,proto3" json:"uuid,omitempty"`
-	Flow          string                 `protobuf:"bytes,4,opt,name=flow,proto3" json:"flow,omitempty"`
-	Security      SecurityMode           `protobuf:"varint,5,opt,name=security,proto3,enum=proxyswarm.SecurityMode" json:"security,omitempty"`
-	Transmission  string                 `protobuf:"bytes,6,opt,name=transmission,proto3" json:"transmission,omitempty"`
-	Tls           *TLSConfig             `protobuf:"bytes,7,opt,name=tls,proto3" json:"tls,omitempty"`
-	Reality       *VlessRealityConfig    `protobuf:"bytes,8,opt,name=reality,proto3" json:"reality,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Server       string                 `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
+	Port         int32                  `protobuf:"varint,2,opt,name=port,proto3" json:"port,omitempty"`
+	Uuid         string                 `protobuf:"bytes,3,opt,name=uuid,proto3" json:"uuid,omitempty"`
+	Flow         string                 `protobuf:"bytes,4,opt,name=flow,proto3" json:"flow,omitempty"`
+	Security     SecurityMode           `protobuf:"varint,5,opt,name=security,proto3,enum=proxyswarm.SecurityMode" json:"security,omitempty"`
+	Transmission string                 `protobuf:"bytes,6,opt,name=transmission,proto3" json:"transmission,omitempty"`
+	Tls          *TLSConfig             `protobuf:"bytes,7,opt,name=tls,proto3" json:"tls,omitempty"`
+	Reality      *VlessRealityConfig    `protobuf:"bytes,8,opt,name=reality,proto3" json:"reality,omitempty"`
+	// XHTTP (SplitHTTP) transport settings; empty means Xray defaults
+	// (path "/", mode "auto").
+	XhttpPath string `protobuf:"bytes,9,opt,name=xhttp_path,json=xhttpPath,proto3" json:"xhttp_path,omitempty"`
+	XhttpHost string `protobuf:"bytes,10,opt,name=xhttp_host,json=xhttpHost,proto3" json:"xhttp_host,omitempty"`
+	XhttpMode string `protobuf:"bytes,11,opt,name=xhttp_mode,json=xhttpMode,proto3" json:"xhttp_mode,omitempty"`
+	// Raw JSON object with advanced XHTTP settings, same as the "extra"
+	// parameter of vless:// links.
+	XhttpExtra string `protobuf:"bytes,12,opt,name=xhttp_extra,json=xhttpExtra,proto3" json:"xhttp_extra,omitempty"`
+	// Comma-separated SHA-256 hashes (hex) of the server certificate (leaf or
+	// CA). Replaces Xray's removed "allowInsecure" for self-signed servers.
+	TlsPinnedPeerCertSha256 string `protobuf:"bytes,13,opt,name=tls_pinned_peer_cert_sha256,json=tlsPinnedPeerCertSha256,proto3" json:"tls_pinned_peer_cert_sha256,omitempty"`
+	// uTLS fingerprint for TLS security ("chrome" when empty).
+	TlsFingerprint string `protobuf:"bytes,14,opt,name=tls_fingerprint,json=tlsFingerprint,proto3" json:"tls_fingerprint,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *VlessOutboundConfig) Reset() {
@@ -836,6 +849,48 @@ func (x *VlessOutboundConfig) GetReality() *VlessRealityConfig {
 		return x.Reality
 	}
 	return nil
+}
+
+func (x *VlessOutboundConfig) GetXhttpPath() string {
+	if x != nil {
+		return x.XhttpPath
+	}
+	return ""
+}
+
+func (x *VlessOutboundConfig) GetXhttpHost() string {
+	if x != nil {
+		return x.XhttpHost
+	}
+	return ""
+}
+
+func (x *VlessOutboundConfig) GetXhttpMode() string {
+	if x != nil {
+		return x.XhttpMode
+	}
+	return ""
+}
+
+func (x *VlessOutboundConfig) GetXhttpExtra() string {
+	if x != nil {
+		return x.XhttpExtra
+	}
+	return ""
+}
+
+func (x *VlessOutboundConfig) GetTlsPinnedPeerCertSha256() string {
+	if x != nil {
+		return x.TlsPinnedPeerCertSha256
+	}
+	return ""
+}
+
+func (x *VlessOutboundConfig) GetTlsFingerprint() string {
+	if x != nil {
+		return x.TlsFingerprint
+	}
+	return ""
 }
 
 type RoutingRule struct {
@@ -1945,7 +2000,7 @@ const file_node_service_proto_rawDesc = "" +
 	"\x14CustomOutboundConfig\x12!\n" +
 	"\fhandler_name\x18\x01 \x01(\tR\vhandlerName\x12\x1f\n" +
 	"\vconfig_json\x18\x02 \x01(\tR\n" +
-	"configJson\"\xa6\x02\n" +
+	"configJson\"\x8b\x04\n" +
 	"\x13VlessOutboundConfig\x12\x16\n" +
 	"\x06server\x18\x01 \x01(\tR\x06server\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\x05R\x04port\x12\x12\n" +
@@ -1954,7 +2009,18 @@ const file_node_service_proto_rawDesc = "" +
 	"\bsecurity\x18\x05 \x01(\x0e2\x18.proxyswarm.SecurityModeR\bsecurity\x12\"\n" +
 	"\ftransmission\x18\x06 \x01(\tR\ftransmission\x12'\n" +
 	"\x03tls\x18\a \x01(\v2\x15.proxyswarm.TLSConfigR\x03tls\x128\n" +
-	"\areality\x18\b \x01(\v2\x1e.proxyswarm.VlessRealityConfigR\areality\"\xdb\x01\n" +
+	"\areality\x18\b \x01(\v2\x1e.proxyswarm.VlessRealityConfigR\areality\x12\x1d\n" +
+	"\n" +
+	"xhttp_path\x18\t \x01(\tR\txhttpPath\x12\x1d\n" +
+	"\n" +
+	"xhttp_host\x18\n" +
+	" \x01(\tR\txhttpHost\x12\x1d\n" +
+	"\n" +
+	"xhttp_mode\x18\v \x01(\tR\txhttpMode\x12\x1f\n" +
+	"\vxhttp_extra\x18\f \x01(\tR\n" +
+	"xhttpExtra\x12<\n" +
+	"\x1btls_pinned_peer_cert_sha256\x18\r \x01(\tR\x17tlsPinnedPeerCertSha256\x12'\n" +
+	"\x0ftls_fingerprint\x18\x0e \x01(\tR\x0etlsFingerprint\"\xdb\x01\n" +
 	"\vRoutingRule\x12\x16\n" +
 	"\x06domain\x18\x01 \x03(\tR\x06domain\x12\x0e\n" +
 	"\x02ip\x18\x02 \x03(\tR\x02ip\x12\x12\n" +

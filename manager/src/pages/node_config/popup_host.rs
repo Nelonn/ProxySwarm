@@ -585,7 +585,19 @@ fn render_deploy_confirm_popup(ctx: &PopupHostContext<'_>) -> Html {
                     draft_value.master_key = current_node.master_key.clone();
                 }
                 let config = build_full_config(&draft_value, &node_for_deploy, &(*state).accounts);
-                deploy_preview_json.set(Some(full_config_to_pretty_json(&config)));
+                let errors = super::validation::validate_full_config(&config);
+                let json = full_config_to_pretty_json(&config);
+                let preview = if errors.is_empty() {
+                    json
+                } else {
+                    let list = errors
+                        .iter()
+                        .map(|error| format!("// ERROR: {}", error))
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    format!("// Deploy is blocked until these are fixed:\n{}\n\n{}", list, json)
+                };
+                deploy_preview_json.set(Some(preview));
             })
         };
 

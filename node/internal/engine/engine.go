@@ -234,6 +234,21 @@ func (m *Manager) Update(ctx context.Context, config *pb.FullConfig) error {
 		groupedInbounds[engineKey] = append(groupedInbounds[engineKey], preparedInboundConfig(inbound, activeAccounts))
 	}
 
+	// Validate every engine's share of the config before anything is
+	// applied, so an invalid config never leaves the node half-updated.
+	for engineKey, inbounds := range groupedInbounds {
+		var err error
+		switch {
+		case engineKey == sharedXrayEngineKey:
+			err = validateXrayConfig(inbounds, config.Outbounds)
+		case strings.HasPrefix(engineKey, "singbox:"):
+			err = validateSingBoxConfig(inbounds, config.Outbounds)
+		}
+		if err != nil {
+			return fmt.Errorf("invalid config: %w", err)
+		}
+	}
+
 	if err := m.certificates.Sync(config.Certificates, m.acmeManager); err != nil {
 		return err
 	}

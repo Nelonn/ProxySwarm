@@ -144,7 +144,8 @@ pub(super) fn inbound_editor_popup(props: &InboundEditorPopupProps) -> Html {
                                                 }
                                                 next.protocol = normalize_protocol_for_core(&value, &next.protocol);
                                                 if next.core_type.trim().eq_ignore_ascii_case("SING_BOX")
-                                                    && next.vless.transmission.trim().eq_ignore_ascii_case("XHTTP")
+                                                    && (next.vless.transmission.trim().eq_ignore_ascii_case("XHTTP")
+                                                        || next.vless.transmission.trim().eq_ignore_ascii_case("SplitHTTP"))
                                                 {
                                                     next.vless.transmission = "TCP".to_string();
                                                 }
@@ -167,7 +168,8 @@ pub(super) fn inbound_editor_popup(props: &InboundEditorPopupProps) -> Html {
                                                 }
                                                 next.protocol = normalize_protocol_for_core(&next.core_type, &next.protocol);
                                                 if next.core_type.trim().eq_ignore_ascii_case("SING_BOX")
-                                                    && next.vless.transmission.trim().eq_ignore_ascii_case("XHTTP")
+                                                    && (next.vless.transmission.trim().eq_ignore_ascii_case("XHTTP")
+                                                        || next.vless.transmission.trim().eq_ignore_ascii_case("SplitHTTP"))
                                                 {
                                                     next.vless.transmission = "TCP".to_string();
                                                 }

@@ -485,8 +485,16 @@ pub(super) fn import_vless_outbound_link(
             }
             "pbk" | "publickey" => imported.vless.reality_public_key = value,
             "sid" | "shortid" => imported.vless.reality_short_ids = value,
-            "fp" | "fingerprint" => imported.vless.reality_utls = value,
+            "fp" | "fingerprint" => {
+                imported.vless.reality_utls = value.clone();
+                imported.vless.tls_fingerprint = value;
+            }
             "spx" => imported.vless.reality_spider_x = value,
+            "pcs" | "pinnedpeercertsha256" => imported.vless.tls_pinned_peer_cert_sha256 = value,
+            "path" => imported.vless.xhttp_path = value,
+            "host" => imported.vless.xhttp_host = value,
+            "mode" => imported.vless.xhttp_mode = value,
+            "extra" => imported.vless.xhttp_extra = value,
             _ => {}
         }
     }
@@ -851,11 +859,11 @@ pub(super) fn security_from(value: &str) -> i32 {
 
 pub(super) fn vless_transmission_from(value: &str) -> String {
     match value.trim().to_uppercase().as_str() {
-        "TCP" | "TCP (RAW)" => "TCP".to_string(),
+        "TCP" | "TCP (RAW)" | "RAW" => "TCP".to_string(),
         "HTTP" => "HTTP".to_string(),
         "GRPC" => "gRPC".to_string(),
-        "WEBSOCKET" => "WebSocket".to_string(),
-        "MKCP" => "mKCP".to_string(),
+        "WEBSOCKET" | "WS" => "WebSocket".to_string(),
+        "MKCP" | "KCP" => "mKCP".to_string(),
         "HTTPUPGRADE" => "HttpUpgrade".to_string(),
         "SPLITHTTP" => "SplitHTTP".to_string(),
         "XHTTP" => "XHTTP".to_string(),
@@ -868,10 +876,6 @@ pub(super) fn vless_transmission_options_for_core(core_type: &str) -> Vec<Dropdo
         DropdownOption {
             value: "TCP".to_string(),
             label: "TCP (RAW)".to_string(),
-        },
-        DropdownOption {
-            value: "HTTP".to_string(),
-            label: "HTTP".to_string(),
         },
         DropdownOption {
             value: "gRPC".to_string(),
@@ -889,12 +893,23 @@ pub(super) fn vless_transmission_options_for_core(core_type: &str) -> Vec<Dropdo
             value: "HttpUpgrade".to_string(),
             label: "HttpUpgrade".to_string(),
         },
-        DropdownOption {
+    ];
+    // Xray removed its HTTP (h2) transport; sing-box still has it.
+    if !core_type.trim().eq_ignore_ascii_case("XRAY") {
+        options.insert(
+            1,
+            DropdownOption {
+                value: "HTTP".to_string(),
+                label: "HTTP".to_string(),
+            },
+        );
+    }
+    // SplitHTTP and XHTTP are the same Xray transport; sing-box has neither.
+    if core_type.trim().eq_ignore_ascii_case("XRAY") {
+        options.push(DropdownOption {
             value: "SplitHTTP".to_string(),
             label: "SplitHTTP".to_string(),
-        },
-    ];
-    if core_type.trim().eq_ignore_ascii_case("XRAY") {
+        });
         options.push(DropdownOption {
             value: "XHTTP".to_string(),
             label: "XHTTP".to_string(),

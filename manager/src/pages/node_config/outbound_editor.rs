@@ -602,7 +602,7 @@ pub(super) fn outbound_editor_popup(props: &OutboundEditorPopupProps) -> Html {
                                                             value={vless_transmission_from(&data.vless.transmission)}
                                                             options={vec![
                                                                 DropdownOption { value: "TCP".to_string(), label: "TCP (RAW)".to_string() },
-                                                                DropdownOption { value: "HTTP".to_string(), label: "HTTP".to_string() },
+                                                                DropdownOption { value: "HTTP".to_string(), label: "HTTP (sing-box only)".to_string() },
                                                                 DropdownOption { value: "gRPC".to_string(), label: "gRPC".to_string() },
                                                                 DropdownOption { value: "WebSocket".to_string(), label: "WebSocket".to_string() },
                                                                 DropdownOption { value: "mKCP".to_string(), label: "mKCP".to_string() },
@@ -640,6 +640,7 @@ pub(super) fn outbound_editor_popup(props: &OutboundEditorPopupProps) -> Html {
                                                         />
                                                         <TextBox label="TLS Server Name" value={data.vless.tls_server_name.clone()} onchange={update_text(|outbound, value| outbound.vless.tls_server_name = value)} />
                                                     </div>
+                                                    { render_vless_outbound_advanced(&data, &outbound) }
                                                     {
                                                         if data.vless.security.trim().eq_ignore_ascii_case("REALITY") {
                                                             html! {
@@ -914,6 +915,7 @@ pub(super) fn outbound_editor_popup(props: &OutboundEditorPopupProps) -> Html {
                             </div>
                         },
                         _ => html! {
+                            <>
                             <div class="grid grid-cols-1 md-grid-cols-2 gap-6">
                                 <TextBox label="Server" value={data.vless.server.clone()} onchange={update_text(|outbound, value| outbound.vless.server = value)} />
                                 <TextBox label="Port" value={data.vless.port.to_string()} onchange={update_text(|outbound, value| outbound.vless.port = value.parse().unwrap_or(0))} input_type="number" />
@@ -942,7 +944,7 @@ pub(super) fn outbound_editor_popup(props: &OutboundEditorPopupProps) -> Html {
                                     value={vless_transmission_from(&data.vless.transmission)}
                                     options={vec![
                                         DropdownOption { value: "TCP".to_string(), label: "TCP (RAW)".to_string() },
-                                        DropdownOption { value: "HTTP".to_string(), label: "HTTP".to_string() },
+                                        DropdownOption { value: "HTTP".to_string(), label: "HTTP (sing-box only)".to_string() },
                                         DropdownOption { value: "gRPC".to_string(), label: "gRPC".to_string() },
                                         DropdownOption { value: "WebSocket".to_string(), label: "WebSocket".to_string() },
                                         DropdownOption { value: "mKCP".to_string(), label: "mKCP".to_string() },
@@ -952,7 +954,10 @@ pub(super) fn outbound_editor_popup(props: &OutboundEditorPopupProps) -> Html {
                                     ]}
                                     onchange={update_text(|outbound, value| outbound.vless.transmission = value)}
                                 />
+                                <TextBox label="TLS Server Name" value={data.vless.tls_server_name.clone()} onchange={update_text(|outbound, value| outbound.vless.tls_server_name = value)} />
                             </div>
+                            { render_vless_outbound_advanced(&data, &outbound) }
+                            </>
                         }
                     }
                 }
@@ -970,5 +975,100 @@ pub(super) fn outbound_editor_popup(props: &OutboundEditorPopupProps) -> Html {
                 </div>
             </div>
         </Popup>
+    }
+}
+
+/// TLS and XHTTP options of a VLESS outbound, shown only when they apply to
+/// the selected security/transmission.
+fn render_vless_outbound_advanced(
+    data: &OutboundEntryDraft,
+    outbound: &UseStateHandle<OutboundEntryDraft>,
+) -> Html {
+    let update = |mutator: fn(&mut OutboundEntryDraft, String)| {
+        let outbound = outbound.clone();
+        Callback::from(move |value: String| {
+            let mut next = (*outbound).clone();
+            mutator(&mut next, value);
+            outbound.set(next);
+        })
+    };
+    let is_tls = data.vless.security.trim().eq_ignore_ascii_case("TLS");
+    let transmission = vless_transmission_from(&data.vless.transmission);
+    let is_xhttp = transmission == "XHTTP" || transmission == "SplitHTTP";
+    html! {
+        <>
+            {
+                if is_tls {
+                    html! {
+                        <ConfigSection title="TLS">
+                            <TextBox
+                                label="Pinned Certificate SHA-256"
+                                value={data.vless.tls_pinned_peer_cert_sha256.clone()}
+                                onchange={update(|outbound, value| outbound.vless.tls_pinned_peer_cert_sha256 = value)}
+                                placeholder="Optional, for self-signed servers: hex SHA-256 of the certificate, comma-separated"
+                            />
+                            <Dropdown
+                                label="uTLS Fingerprint"
+                                value={data.vless.tls_fingerprint.clone()}
+                                options={vec![
+                                    DropdownOption { value: "".to_string(), label: "Default (chrome)".to_string() },
+                                    DropdownOption { value: "chrome".to_string(), label: "chrome".to_string() },
+                                    DropdownOption { value: "firefox".to_string(), label: "firefox".to_string() },
+                                    DropdownOption { value: "safari".to_string(), label: "safari".to_string() },
+                                    DropdownOption { value: "edge".to_string(), label: "edge".to_string() },
+                                    DropdownOption { value: "ios".to_string(), label: "ios".to_string() },
+                                    DropdownOption { value: "android".to_string(), label: "android".to_string() },
+                                    DropdownOption { value: "randomized".to_string(), label: "randomized".to_string() },
+                                    DropdownOption { value: "unsafe".to_string(), label: "Go TLS (no uTLS)".to_string() },
+                                ]}
+                                onchange={update(|outbound, value| outbound.vless.tls_fingerprint = value)}
+                            />
+                        </ConfigSection>
+                    }
+                } else {
+                    html! {}
+                }
+            }
+            {
+                if is_xhttp {
+                    html! {
+                        <ConfigSection title="XHTTP">
+                            <TextBox
+                                label="Path"
+                                value={data.vless.xhttp_path.clone()}
+                                onchange={update(|outbound, value| outbound.vless.xhttp_path = value)}
+                                placeholder="/"
+                            />
+                            <TextBox
+                                label="Host"
+                                value={data.vless.xhttp_host.clone()}
+                                onchange={update(|outbound, value| outbound.vless.xhttp_host = value)}
+                                placeholder="Optional"
+                            />
+                            <Dropdown
+                                label="Mode"
+                                value={data.vless.xhttp_mode.clone()}
+                                options={vec![
+                                    DropdownOption { value: "".to_string(), label: "auto".to_string() },
+                                    DropdownOption { value: "packet-up".to_string(), label: "packet-up".to_string() },
+                                    DropdownOption { value: "stream-up".to_string(), label: "stream-up".to_string() },
+                                    DropdownOption { value: "stream-one".to_string(), label: "stream-one".to_string() },
+                                ]}
+                                onchange={update(|outbound, value| outbound.vless.xhttp_mode = value)}
+                            />
+                            <TextBox
+                                label="Extra (JSON)"
+                                value={data.vless.xhttp_extra.clone()}
+                                onchange={update(|outbound, value| outbound.vless.xhttp_extra = value)}
+                                is_textarea={true}
+                                placeholder="Optional JSON object, same as the extra parameter of vless:// links"
+                            />
+                        </ConfigSection>
+                    }
+                } else {
+                    html! {}
+                }
+            }
+        </>
     }
 }

@@ -58,6 +58,42 @@ func normalizedSingBoxRuleTransports(values []string) []string {
 	return transports
 }
 
+// validateSingBoxVlessTransmission rejects VLESS transmissions sing-box has
+// no transport for. Without this check they would silently run as plain TCP
+// and never interoperate with the peer.
+func validateSingBoxVlessTransmission(transmission string) error {
+	switch strings.TrimSpace(transmission) {
+	case "", "TCP", "HTTP", "gRPC", "WebSocket", "HttpUpgrade":
+		return nil
+	case "mKCP", "SplitHTTP", "XHTTP":
+		return fmt.Errorf("transmission %q requires the Xray engine", transmission)
+	default:
+		return fmt.Errorf("unsupported VLESS transmission %q for sing-box", transmission)
+	}
+}
+
+// validateSingBoxConfig validates what a sing-box engine is about to run.
+func validateSingBoxConfig(inbounds []*pb.InboundConfig, outbounds []*pb.OutboundConfig) error {
+	for _, inbound := range inbounds {
+		if v := inbound.GetVless(); v != nil {
+			if err := validateSingBoxVlessTransmission(v.Transmission); err != nil {
+				return fmt.Errorf("vless inbound %q: %w", inbound.Name, err)
+			}
+		}
+	}
+	for _, outbound := range outbounds {
+		if outbound == nil || outbound.Type != pb.OutboundType_VLESS {
+			continue
+		}
+		if v := outbound.GetVless(); v != nil {
+			if err := validateSingBoxVlessTransmission(v.Transmission); err != nil {
+				return fmt.Errorf("vless outbound %q (sing-box): %w", outbound.Tag, err)
+			}
+		}
+	}
+	return nil
+}
+
 func singVlessTransport(transmission string) map[string]any {
 	var t string
 	switch transmission {
@@ -142,6 +178,9 @@ func (e *SingBoxEngine) UpdateConfig(ctx context.Context, inbounds []*pb.Inbound
 		return fmt.Errorf("sing-box engine requires exactly one inbound")
 	}
 	config := inbounds[0]
+	if err := validateSingBoxConfig(inbounds, outbounds); err != nil {
+		return fmt.Errorf("invalid sing-box config: %w", err)
+	}
 
 	cfg, err := e.convertToConfig(config, config.GetAccounts(), outbounds, rules, certificates)
 	if err != nil {

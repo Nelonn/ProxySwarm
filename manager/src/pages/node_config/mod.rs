@@ -67,6 +67,7 @@ mod inbound_editor;
 mod inbounds;
 mod outbound_editor;
 mod outbounds;
+mod validation;
 mod popup_host;
 mod popups;
 mod review;
@@ -361,14 +362,25 @@ pub fn node_config_page(props: &NodeConfigPageProps) -> Html {
             let accounts = (*state).accounts.clone();
             let snackbar = snackbar.clone();
             let node_for_deploy = node_for_deploy.clone();
+            let config = build_full_config(&draft_value, &node_for_deploy, &accounts);
+            let errors = validation::validate_full_config(&config);
+            if !errors.is_empty() {
+                let more = if errors.len() > 1 {
+                    format!(" (+{} more, see Preview)", errors.len() - 1)
+                } else {
+                    String::new()
+                };
+                if let Some(bus) = &snackbar {
+                    bus.push(format!("Deploy blocked: {}{}", errors[0], more));
+                }
+                return;
+            }
             spawn_local(async move {
                 let applying_id = snackbar
                     .as_ref()
                     .map(|bus| bus.push("Deploying configuration..."));
                 let api = ApiService::new(address.clone());
-                let result = api
-                    .update_config(build_full_config(&draft_value, &node_for_deploy, &accounts))
-                    .await;
+                let result = api.update_config(config).await;
                 if let Some(bus) = &snackbar {
                     if let Some(id) = applying_id {
                         bus.hide(id);

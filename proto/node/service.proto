@@ -106,6 +106,19 @@ message VlessOutboundConfig {
     string transmission = 6;
     TLSConfig tls = 7;
     VlessRealityConfig reality = 8;
+    // XHTTP (SplitHTTP) transport settings; empty means Xray defaults
+    // (path "/", mode "auto").
+    string xhttp_path = 9;
+    string xhttp_host = 10;
+    string xhttp_mode = 11;
+    // Raw JSON object with advanced XHTTP settings, same as the "extra"
+    // parameter of vless:// links.
+    string xhttp_extra = 12;
+    // Comma-separated SHA-256 hashes (hex) of the server certificate (leaf or
+    // CA). Replaces Xray's removed "allowInsecure" for self-signed servers.
+    string tls_pinned_peer_cert_sha256 = 13;
+    // uTLS fingerprint for TLS security ("chrome" when empty).
+    string tls_fingerprint = 14;
 }
 
 message RoutingRule {

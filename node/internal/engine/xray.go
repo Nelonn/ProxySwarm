@@ -77,6 +77,10 @@ func (e *XrayEngine) UpdateConfig(ctx context.Context, inbounds []*pb.InboundCon
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
+	if err := validateXrayConfig(inbounds, outbounds); err != nil {
+		return fmt.Errorf("invalid xray config: %w", err)
+	}
+
 	if e.instance != nil && !e.needsRestart(inbounds, outbounds, rules, dns) {
 		if err := e.syncInboundAccounts(ctx, inbounds); err != nil {
 			return err
@@ -291,7 +295,7 @@ func (e *XrayEngine) syncAccounts(ctx context.Context, config *pb.InboundConfig,
 
 	flow := ""
 	if vlessCfg := config.GetVless(); vlessCfg != nil {
-		flow = vlessCfg.Flow
+		flow = xrayVlessInboundFlow(vlessCfg.Transmission, vlessCfg.Flow)
 	}
 
 	// Add new or updated accounts
@@ -320,7 +324,7 @@ func (e *XrayEngine) syncAccounts(ctx context.Context, config *pb.InboundConfig,
 				})
 			}
 
-			client.AlterInbound(ctx, &command.AlterInboundRequest{
+			if _, err := client.AlterInbound(ctx, &command.AlterInboundRequest{
 				Tag: tag,
 				Operation: serial.ToTypedMessage(&command.AddUserOperation{
 					User: &protocol.User{
@@ -328,7 +332,9 @@ func (e *XrayEngine) syncAccounts(ctx context.Context, config *pb.InboundConfig,
 						Account: account,
 					},
 				}),
-			})
+			}); err != nil {
+				return fmt.Errorf("failed to add user %q to xray inbound %q: %w", email, tag, err)
+			}
 		}
 	}
 
@@ -466,9 +472,7 @@ func buildXrayInboundConfig(config *pb.InboundConfig, certificates *Certificates
 
 	accounts := config.GetAccounts()
 	if vlessCfg := config.GetVless(); vlessCfg != nil {
-		inbound.StreamSetting = &conf.StreamConfig{
-			Network: xrayVlessNetwork(vlessCfg.Transmission),
-		}
+		inbound.StreamSetting = xrayVlessStreamConfig(vlessCfg.Transmission)
 	} else if hy2Cfg := config.GetHysteria2(); hy2Cfg != nil {
 		masquerade, err := parseXrayMasquerade(hy2Cfg.Masquerade)
 		if err != nil {
@@ -520,7 +524,6 @@ func buildXrayInboundConfig(config *pb.InboundConfig, certificates *Certificates
 			inbound.StreamSetting = &conf.StreamConfig{}
 		}
 		stream := inbound.StreamSetting
-		stream.Network = xrayVlessNetwork(vlessCfg.Transmission)
 		if vlessCfg.Security == pb.SecurityMode_TLS {
 			if tlsConfig == nil || !tlsConfig.Enabled {
 				return inbound, fmt.Errorf("vless tls requires tls to be enabled")
@@ -528,10 +531,11 @@ func buildXrayInboundConfig(config *pb.InboundConfig, certificates *Certificates
 			if tlsCertificate == nil || strings.TrimSpace(tlsCertificate.CertificatePath) == "" || strings.TrimSpace(tlsCertificate.KeyPath) == "" {
 				return inbound, fmt.Errorf("vless tls requires tls certificate_name with valid certificate_path and key_path")
 			}
+			// XHTTP over TCP serves h2 and http/1.1 only. Advertising "h3" here
+			// makes Go's server-preferred ALPN pick "h3" on a TCP connection,
+			// which breaks every client that offers it (XHTTP/3 needs a
+			// dedicated QUIC listener with ALPN exactly ["h3"]).
 			alpn := conf.StringList{"h2", "http/1.1"}
-			if isXHTTPTransmission(vlessCfg.Transmission) {
-				alpn = conf.StringList{"h3", "h2", "http/1.1"}
-			}
 			stream.Security = "tls"
 			stream.TLSSettings = &conf.TLSConfig{
 				ServerName: tlsConfig.ServerName,
@@ -601,7 +605,7 @@ func buildXrayInboundConfig(config *pb.InboundConfig, certificates *Certificates
 			client := map[string]any{
 				"id":    acc.Token,
 				"email": id,
-				"flow":  p.Vless.Flow,
+				"flow":  xrayVlessInboundFlow(p.Vless.Transmission, p.Vless.Flow),
 			}
 			if reverseTag, ok := portalUserTags[strings.TrimSpace(acc.Id)]; ok {
 				client["reverse"] = map[string]any{"tag": reverseTag}
@@ -825,27 +829,73 @@ func buildXrayReverseConfig(configs []*pb.InboundConfig) (*conf.ReverseConfig, [
 	return nil, nil, reverseTags, portalUserTags, nil
 }
 
+// xrayVlessNetwork returns the Xray transport for a transmission. Callers
+// must have validated the transmission (validateXrayConfig); an invalid one
+// is passed through so that Xray's own builder reports it.
 func xrayVlessNetwork(transmission string) *conf.TransportProtocol {
-	var network conf.TransportProtocol
-	switch transmission {
-	case "HTTP":
-		network = "http"
-	case "gRPC":
-		network = "grpc"
-	case "WebSocket":
-		network = "ws"
-	case "mKCP":
-		network = "kcp"
-	case "HttpUpgrade":
-		network = "httpupgrade"
-	case "SplitHTTP":
-		network = "xhttp"
-	case "XHTTP":
-		network = "xhttp"
-	default:
-		network = "tcp"
+	name, err := xrayVlessTransmissionNetwork(transmission)
+	if err != nil {
+		name = strings.ToLower(strings.TrimSpace(transmission))
 	}
+	network := conf.TransportProtocol(name)
 	return &network
+}
+
+// xrayVlessStreamConfig returns the stream settings skeleton for a VLESS
+// transmission. XHTTP settings are spelled out so the server matches the
+// parameters the manager writes into vless:// links (path=/, mode=auto).
+func xrayVlessStreamConfig(transmission string) *conf.StreamConfig {
+	stream := &conf.StreamConfig{Network: xrayVlessNetwork(transmission)}
+	if isXHTTPTransmission(transmission) {
+		stream.XHTTPSettings = &conf.SplitHTTPConfig{Path: "/", Mode: "auto"}
+	}
+	return stream
+}
+
+// isRawTransmission reports whether the VLESS transmission maps to Xray's
+// RAW (tcp) transport, the only one XTLS Vision works with when VLESS
+// encryption is not used.
+func isRawTransmission(transmission string) bool {
+	network, err := xrayVlessTransmissionNetwork(transmission)
+	return err == nil && network == "tcp"
+}
+
+// xrayVlessInboundFlow returns the flow for VLESS inbound clients. Vision
+// on non-RAW transports (XHTTP, WS, gRPC, ...) makes Xray reject every
+// connection ("XTLS only supports TLS and REALITY directly" or "client flow
+// is empty"), so it is dropped there. "-udp443" is a client-only variant
+// that Xray refuses in inbound settings.
+func xrayVlessInboundFlow(transmission string, flow string) string {
+	flow = strings.TrimSpace(flow)
+	if flow == "" {
+		return ""
+	}
+	if !isRawTransmission(transmission) {
+		logging.Warnf("[xray] flow %q is ignored: XTLS Vision requires RAW (TCP) transmission, got %q", flow, transmission)
+		return ""
+	}
+	if flow == vless.XRV+"-udp443" {
+		return vless.XRV
+	}
+	return flow
+}
+
+// xrayVlessOutboundFlow returns the flow for a VLESS outbound user.
+func xrayVlessOutboundFlow(transmission string, flow string) string {
+	flow = strings.TrimSpace(flow)
+	if !isRawTransmission(transmission) {
+		return ""
+	}
+	return flow
+}
+
+func firstRealityShortID(values []string) string {
+	for _, value := range values {
+		if token := strings.TrimSpace(value); token != "" {
+			return token
+		}
+	}
+	return ""
 }
 
 func isXHTTPTransmission(transmission string) bool {
@@ -1131,7 +1181,7 @@ func (e *XrayEngine) convertToConfig(configs []*pb.InboundConfig, outbounds []*p
 			clients := []map[string]any{
 				{
 					"id":         v.Uuid,
-					"flow":       v.Flow,
+					"flow":       xrayVlessOutboundFlow(v.Transmission, v.Flow),
 					"encryption": "none",
 				},
 			}
@@ -1144,8 +1194,13 @@ func (e *XrayEngine) convertToConfig(configs []*pb.InboundConfig, outbounds []*p
 					},
 				},
 			})
-			stream := &conf.StreamConfig{
-				Network: xrayVlessNetwork(v.Transmission),
+			stream := xrayVlessStreamConfig(v.Transmission)
+			if isXHTTPTransmission(v.Transmission) {
+				xhttpSettings, err := buildXrayXHTTPSettings(v.XhttpPath, v.XhttpHost, v.XhttpMode, v.XhttpExtra)
+				if err != nil {
+					return nil, fmt.Errorf("vless outbound %q: %w", o.Tag, err)
+				}
+				stream.XHTTPSettings = xhttpSettings
 			}
 			if v.Security == pb.SecurityMode_TLS {
 				serverName := ""
@@ -1153,14 +1208,15 @@ func (e *XrayEngine) convertToConfig(configs []*pb.InboundConfig, outbounds []*p
 					serverName = strings.TrimSpace(tlsCfg.ServerName)
 				}
 				alpn := conf.StringList{"h2", "http/1.1"}
-				if isXHTTPTransmission(v.Transmission) {
-					alpn = conf.StringList{"h3", "h2", "http/1.1"}
-				}
 				stream.Security = "tls"
+				// "allowInsecure" was removed from Xray (config build fails
+				// after 2026-06-01), so the peer certificate is verified
+				// against serverName with the system roots.
 				stream.TLSSettings = &conf.TLSConfig{
-					AllowInsecure: true,
-					ServerName:    serverName,
-					ALPN:          &alpn,
+					ServerName:           serverName,
+					ALPN:                 &alpn,
+					Fingerprint:          strings.ToLower(strings.TrimSpace(v.TlsFingerprint)),
+					PinnedPeerCertSha256: strings.TrimSpace(v.TlsPinnedPeerCertSha256),
 				}
 			} else if v.Security == pb.SecurityMode_REALITY {
 				realityCfg := v.GetReality()
@@ -1179,7 +1235,7 @@ func (e *XrayEngine) convertToConfig(configs []*pb.InboundConfig, outbounds []*p
 					Fingerprint: realityCfg.Utls,
 					ServerName:  serverName,
 					PublicKey:   strings.TrimSpace(realityCfg.PublicKey),
-					ShortId:     strings.Join(normalizedRealityShortIDs(realityCfg.ShortId), ""),
+					ShortId:     firstRealityShortID(realityCfg.ShortId),
 					SpiderX:     realityCfg.SpiderX,
 				}
 			}
